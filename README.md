@@ -59,66 +59,111 @@ Windows 也可双击 `启动控制台.bat`。
 
 ### 安装步骤
 
+> **先看懂路径，再复制命令**
+>
+> 下文的 `D:\tools\perf-benchmark` 和 `C:\Users\me\perf-benchmark-webui` **都是示例，任何机器上都不存在**，必须换成本机实际路径：
+>
+> - `D:\tools\perf-benchmark` → perf-benchmark 工具所在目录（内含 `main.py`）
+> - `C:\Users\me\perf-benchmark-webui` → 本仓库所在目录（内含 `patches` 文件夹）
+>
+> 改法：在资源管理器里打开目标文件夹，按 `Ctrl+L` 让地址栏变成完整路径，复制后替换示例值。原样粘贴示例路径会报 `No such file or directory`。
+
 **前置条件**
 
 - 已安装 Git，终端执行 `git --version` 有版本号输出
 - 已拿到 perf-benchmark 工具目录（目录内可见 `main.py` 与 `benchmark/` 文件夹）
 - 工具目录**不需要**是 Git 仓库，普通目录即可
 
-**第 1 步：进入工具根目录**
+**第 1 步：在同一个命令行窗口里设好两个变量**
 
-补丁内的路径以 `a/benchmark/...` 开头，因此必须在工具根目录执行。
+补丁里的文件路径是相对的（`a/benchmark/...`），所以必须先 `cd` 到工具根目录，补丁文件则用绝对路径引用。先设变量，后续命令就不必反复粘贴长路径。
 
-```bash
-cd /d "D:\tools\perf-benchmark"
+命令提示符（cmd）：
+
+```bat
+set TOOL=D:\tools\perf-benchmark
+set PATCHES=C:\Users\me\perf-benchmark-webui\patches
+cd /d "%TOOL%"
 ```
 
-确认位置正确，下面两条都应能列到文件：
+Git Bash：
 
 ```bash
-ls main.py
-ls benchmark/request_func/openai_chat.py
+TOOL=/d/tools/perf-benchmark
+PATCHES=/c/Users/me/perf-benchmark-webui/patches
+cd "$TOOL"
 ```
 
-**第 2 步：先干跑检查，不改动任何文件**
+Windows 路径在 Git Bash 中写作 `/d/tools/...`（盘符变成 `/d`，反斜杠换成 `/`）。
 
-```bash
-git apply --check "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+> 变量只在当前窗口有效，关闭窗口需重新设置。PowerShell 用户可写成 `$TOOL="D:\tools\perf-benchmark"`，引用时用 `$TOOL`。
+
+**第 2 步：确认已站在工具根目录**
+
+```bat
+dir main.py
+dir benchmark\request_func\openai_chat.py
+```
+
+Git Bash 用 `ls main.py`。两个文件都能列出，说明位置正确。
+
+**第 3 步：先干跑检查，不改动任何文件**
+
+```bat
+git apply --check "%PATCHES%\0001-openai-chat-skip-sse-comments.patch"
 ```
 
 | 输出 | 含义 | 下一步 |
 |---|---|---|
-| 无输出 | 可以正常应用 | 进入第 3 步 |
+| 无输出 | 可以正常应用 | 进入第 4 步 |
 | `patch does not apply` | 代码已打过补丁，或工具版本不同 | 见「排错」 |
-| `No such file or directory` | 补丁路径写错 | 检查引号内的路径 |
+| `No such file or directory` | `%PATCHES%` 路径不对 | 重新核对变量值 |
 
-**第 3 步：依次应用三个补丁**
+Git Bash 写法：`git apply --check "$PATCHES/0001-openai-chat-skip-sse-comments.patch"`（斜杠方向不同）。
+
+**第 4 步：应用补丁**
+
+逐个执行：
+
+```bat
+git apply "%PATCHES%\0001-openai-chat-skip-sse-comments.patch"
+git apply "%PATCHES%\0002-saver-guard-empty-slo-group.patch"
+git apply "%PATCHES%\0003-cycle-mode-int-concurrency.patch"
+```
+
+或一次应用全部：
+
+```bat
+for %f in ("%PATCHES%\*.patch") do git apply "%f"
+```
+
+Git Bash：
 
 ```bash
-git apply "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
-git apply "C:\path\to\perf-benchmark-webui\patches\0002-saver-guard-empty-slo-group.patch"
-git apply "C:\path\to\perf-benchmark-webui\patches\0003-cycle-mode-int-concurrency.patch"
+for f in "$PATCHES"/*.patch; do git apply "$f"; done
 ```
+
+> `for %f` 是命令行写法；若写进 `.bat` 文件需改成 `%%f`。
 
 成功时 `git apply` **不输出任何内容**（静默），没有报错即为成功。
 
-**第 4 步：验证是否生效**
+**第 5 步：验证是否生效**
 
-```bash
-grep -n "startswith(b':')" benchmark/request_func/openai_chat.py
-grep -n "isna().all()" benchmark/utils/saver.py
-grep -n "int(cycle_max_concurrency)" benchmark/runner/dynamic.py
+```bat
+findstr /C:"startswith(b':')" benchmark\request_func\openai_chat.py
+findstr /C:"isna().all()" benchmark\utils\saver.py
+findstr /C:"int(cycle_max_concurrency)" benchmark\runner\dynamic.py
 ```
 
-三条命令各输出一行命中结果，说明三个补丁都已生效。
+Git Bash 用 `grep -n`。三条各输出一行命中结果，说明三个补丁都已生效。
 
-**第 5 步（可选）：撤销某个补丁**
+**第 6 步（可选）：撤销某个补丁**
 
-```bash
-git apply -R "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+```bat
+git apply -R "%PATCHES%\0001-openai-chat-skip-sse-comments.patch"
 ```
 
-反悔时加 `-R` 反向应用，文件恢复到打补丁之前的状态。
+加 `-R` 反向应用，文件恢复到打补丁之前的状态。
 
 ### 排错
 
@@ -126,12 +171,23 @@ git apply -R "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-
 
 先判断是「已经打过」还是「版本不一致」：
 
-```bash
-git apply -R --check "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+```bat
+git apply -R --check "%PATCHES%\0001-openai-chat-skip-sse-comments.patch"
 ```
 
 - 无输出 → 补丁**已经应用过**，无需重复操作
 - 仍报 `does not apply` → 工具版本与补丁不匹配，改用手工修改（见下）
+
+**出现 `No such file or directory`**
+
+打印变量值确认路径：
+
+```bat
+echo %PATCHES%
+dir "%PATCHES%"
+```
+
+路径需指向含三个 `.patch` 文件的 `patches` 目录，而非仓库根目录。
 
 ### 手工修改对照
 
