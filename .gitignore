@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+
+# 运行时状态（含 API Key 与本机路径），不入库
+.servers.json
+.benchui.json

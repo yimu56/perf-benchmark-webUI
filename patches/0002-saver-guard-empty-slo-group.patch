@@ -1,0 +1,19 @@
+Subject: [PATCH] saver guard empty slo group
+
+perf-benchmark 上游需要此修复，Web UI 才能完整工作。
+在 perf-benchmark 根目录执行：git apply <本文件>
+
+--- a/benchmark/utils/saver.py
++++ b/benchmark/utils/saver.py
+@@ -249,6 +249,11 @@
+ 
+         # 分组求极值
+         filtered_df = df[filter_mask]
++        # 恒定速率 / 时间回放等模式没有“并发档位”，目标列可能全为 NA，
++        # 此时 idxmax 会抛 "all NA values in a group"，直接标记为空结果
++        if filtered_df.empty or filtered_df[target].isna().all():
++            df[tmp_col] = 0
++            return df
+         max_indices = filtered_df.groupby(group_by)[target].idxmax()
+ 
+         # 使用批量标记（比逐行操作快10倍+）

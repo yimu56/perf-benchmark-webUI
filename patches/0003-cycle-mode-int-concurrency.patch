@@ -1,0 +1,17 @@
+Subject: [PATCH] cycle mode int concurrency
+
+perf-benchmark 上游需要此修复，Web UI 才能完整工作。
+在 perf-benchmark 根目录执行：git apply <本文件>
+
+--- a/benchmark/runner/dynamic.py
++++ b/benchmark/runner/dynamic.py
+@@ -632,6 +632,9 @@
+         cycle_max_concurrency = _first_val(self.conf.dynamic_test.dynamic_max_concurrency, None)
+         if cycle_max_concurrency == float('inf'):
+             cycle_max_concurrency = None
++        elif cycle_max_concurrency is not None:
++            # max-concurrency 解析为 float 列表，worker 数必须是整数
++            cycle_max_concurrency = max(1, int(cycle_max_concurrency))
+         duration = self.conf.dynamic_test.cycle_duration
+ 
+         input_requests = self.dataset_loader.sample_requests(

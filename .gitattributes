@@ -1,0 +1,5 @@
+# 统一换行符，避免补丁文件被转换为 CRLF 后无法应用
+*.py      text eol=lf
+*.patch   text eol=lf
+*.md      text eol=lf
+*.bat     text eol=crlf

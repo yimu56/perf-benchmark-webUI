@@ -1,0 +1,16 @@
+Subject: [PATCH] openai chat skip sse comments
+
+perf-benchmark 上游需要此修复，Web UI 才能完整工作。
+在 perf-benchmark 根目录执行：git apply <本文件>
+
+--- a/benchmark/request_func/openai_chat.py
++++ b/benchmark/request_func/openai_chat.py
+@@ -96,7 +96,7 @@
+         async with session.post(url=api_url, json=payload, headers=headers) as response:
+             if response.status == 200:
+                 async for chunk_bytes in response.content:
+-                    if not chunk_bytes or chunk_bytes in {b'\r', b'\n'} or b': ping - ' in chunk_bytes:
++                    if not chunk_bytes or chunk_bytes in {b'\r', b'\n'} or b': ping - ' in chunk_bytes or chunk_bytes.strip().startswith(b':'):
+                         continue
+                     if b"local_rate_limited" in chunk_bytes:
+                         logger.info(f"{chunk_bytes}, local rate limited, break")
