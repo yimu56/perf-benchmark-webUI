@@ -47,13 +47,7 @@ Windows 也可双击 `启动控制台.bat`。
 
 ## 依赖的上游修复
 
-网页控制台本身不修改 perf-benchmark 的源码，但以下三处上游问题会影响功能完整性，`patches/` 目录提供了对应补丁，在工具根目录执行：
-
-```bash
-git apply /path/to/perf-benchmark-webui/patches/0001-openai-chat-skip-sse-comments.patch
-git apply /path/to/perf-benchmark-webui/patches/0002-saver-guard-empty-slo-group.patch
-git apply /path/to/perf-benchmark-webui/patches/0003-cycle-mode-int-concurrency.patch
-```
+网页控制台本身不修改 perf-benchmark 的源码，但以下三处上游问题会影响功能完整性，`patches/` 目录提供了对应补丁。
 
 | 补丁 | 影响 |
 |---|---|
@@ -61,7 +55,108 @@ git apply /path/to/perf-benchmark-webui/patches/0003-cycle-mode-int-concurrency.
 | 0002 | 恒定速率、时间回放等无并发档位的模式，导出 Excel 时因目标列全为 NA 触发 pandas 异常，进程以非零码退出 |
 | 0003 | 循环长稳模式把并发数按 float 传给 worker 数，抛出 `TypeError` 无法启动 |
 
-未应用补丁时，其余模式不受影响。
+未应用补丁时，其余模式不受影响。三个补丁互相独立，可按需只应用其中一个。
+
+### 安装步骤
+
+**前置条件**
+
+- 已安装 Git，终端执行 `git --version` 有版本号输出
+- 已拿到 perf-benchmark 工具目录（目录内可见 `main.py` 与 `benchmark/` 文件夹）
+- 工具目录**不需要**是 Git 仓库，普通目录即可
+
+**第 1 步：进入工具根目录**
+
+补丁内的路径以 `a/benchmark/...` 开头，因此必须在工具根目录执行。
+
+```bash
+cd /d "D:\tools\perf-benchmark"
+```
+
+确认位置正确，下面两条都应能列到文件：
+
+```bash
+ls main.py
+ls benchmark/request_func/openai_chat.py
+```
+
+**第 2 步：先干跑检查，不改动任何文件**
+
+```bash
+git apply --check "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+```
+
+| 输出 | 含义 | 下一步 |
+|---|---|---|
+| 无输出 | 可以正常应用 | 进入第 3 步 |
+| `patch does not apply` | 代码已打过补丁，或工具版本不同 | 见「排错」 |
+| `No such file or directory` | 补丁路径写错 | 检查引号内的路径 |
+
+**第 3 步：依次应用三个补丁**
+
+```bash
+git apply "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+git apply "C:\path\to\perf-benchmark-webui\patches\0002-saver-guard-empty-slo-group.patch"
+git apply "C:\path\to\perf-benchmark-webui\patches\0003-cycle-mode-int-concurrency.patch"
+```
+
+成功时 `git apply` **不输出任何内容**（静默），没有报错即为成功。
+
+**第 4 步：验证是否生效**
+
+```bash
+grep -n "startswith(b':')" benchmark/request_func/openai_chat.py
+grep -n "isna().all()" benchmark/utils/saver.py
+grep -n "int(cycle_max_concurrency)" benchmark/runner/dynamic.py
+```
+
+三条命令各输出一行命中结果，说明三个补丁都已生效。
+
+**第 5 步（可选）：撤销某个补丁**
+
+```bash
+git apply -R "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+```
+
+反悔时加 `-R` 反向应用，文件恢复到打补丁之前的状态。
+
+### 排错
+
+**出现 `patch does not apply`**
+
+先判断是「已经打过」还是「版本不一致」：
+
+```bash
+git apply -R --check "C:\path\to\perf-benchmark-webui\patches\0001-openai-chat-skip-sse-comments.patch"
+```
+
+- 无输出 → 补丁**已经应用过**，无需重复操作
+- 仍报 `does not apply` → 工具版本与补丁不匹配，改用手工修改（见下）
+
+### 手工修改对照
+
+不使用 Git 时，按下面三处直接改代码，效果与补丁一致。改动前建议备份原文件。
+
+| 补丁 | 文件 | 定位方法 | 修改内容 |
+|---|---|---|---|
+| 0001 | `benchmark/request_func/openai_chat.py` | 搜索 `b': ping - ' in chunk_bytes` | 行尾冒号前追加 ` or chunk_bytes.strip().startswith(b':')` |
+| 0002 | `benchmark/utils/saver.py` | 搜索 `max_indices = filtered_df.groupby(group_by)[target].idxmax()` | 在该行前插入三行空值保护 |
+| 0003 | `benchmark/runner/dynamic.py` | 搜索 `cycle_max_concurrency = None` | 在该行后追加两行整数转换 |
+
+0002 插入内容（注意缩进为 8 个空格）：
+
+```python
+        if filtered_df.empty or filtered_df[target].isna().all():
+            df[tmp_col] = 0
+            return df
+```
+
+0003 追加内容（与上一行 `if` 同级，构成 `if / elif`）：
+
+```python
+        elif cycle_max_concurrency is not None:
+            cycle_max_concurrency = max(1, int(cycle_max_concurrency))
+```
 
 ## 使用流程
 
